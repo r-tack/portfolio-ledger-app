@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Portfolio Ledger - daily price refresh for the standalone web app (run by GitHub Actions).
 
-Usage: python3 refresh/standalone.py PREVIOUS_FILE OUT_FILE
+Usage: python3 refresh/standalone.py PREVIOUS_FILE OUT_FILE [POSITIONS_OUT]
 
 Environment:
   LEDGER_REFRESH_LIST  the text the app's "Copy refresh list" button gives (which instruments
                        and benchmarks to fetch; no quantities or amounts)
   LEDGER_PASSPHRASE    the passphrase the prices file is encrypted with
+  LEDGER_NEWS_PASSPHRASE  optional: with POSITIONS_OUT, the passphrase of a second, small file
+                       listing only the instruments you still hold (symbol, name, ISIN, Yahoo
+                       symbol). A daily news check reads it, so it has its own passphrase and
+                       never needs the prices passphrase.
 
 PREVIOUS_FILE is the prices file from the last run (it may be missing). It carries what earlier
 runs found: which Yahoo Finance symbol belongs to each instrument, logos, the benchmark catalog.
@@ -18,7 +22,7 @@ is public. The full report travels inside the encrypted file and is shown in the
 File format: b"PLE1", 16 bytes salt, 12 bytes nonce, then AES-256-GCM over gzip(JSON). The key
 comes from the passphrase with PBKDF2-SHA256, 600000 rounds. app/local.js reads the same.
 """
-import datetime, gzip, json, os, subprocess, sys, tempfile
+import datetime, gzip, json, os, re, subprocess, sys, tempfile
 
 ROUNDS = 600_000
 KEEP = ("market/", "instruments/", "meta/", "requests/")
@@ -46,6 +50,7 @@ def decrypt(data, passphrase):
 
 def main():
     prev, out = sys.argv[1:3]
+    pos_out = sys.argv[3] if len(sys.argv) > 3 else None
     passphrase = os.environ.get("LEDGER_PASSPHRASE") or ""
     raw = os.environ.get("LEDGER_REFRESH_LIST") or ""
     if not passphrase or not raw.strip():
@@ -128,6 +133,27 @@ def main():
     with open(out, "wb") as fh:
         fh.write(data)
     print(f"Wrote the encrypted prices file: {len(data) // 1024} KB.")
+    news = os.environ.get("LEDGER_NEWS_PASSPHRASE") or ""
+    if pos_out and news:
+        sheet = ((lst["imports"].get("list") or {}).get("sheets") or {}).get("Instruments") or {}
+        cols = sheet.get("columns") or []
+        if "Held" not in cols:
+            print("The refresh list has no 'Held' column yet: copy it from the app again. No positions file written.")
+        else:
+            ix = {c: i for i, c in enumerate(cols)}
+            positions = []
+            for r in sheet.get("rows") or []:
+                if not r[ix["Held"]]:
+                    continue
+                sym = r[ix["Instrumentsymbool"]]
+                inst = state.get("instruments/" + re.sub(r"[^A-Za-z0-9_.\-@+:]", lambda m: "~%02X" % ord(m.group(0)), sym)) or {}
+                positions.append({"symbol": sym, "name": inst.get("name") or r[ix["Instrument"]], "isin": r[ix["Instrument ISIN"]],
+                                  "yahoo": inst.get("yahoo"), "underlying": inst.get("underlyingName") or inst.get("underlying"),
+                                  "type": r[ix["Type"]], "exchange": r[ix["Uitwisselingsbeschrijving"]]})
+            pdata = encrypt({"v": 1, "generatedAt": now, "positions": positions}, news)
+            with open(pos_out, "wb") as fh:
+                fh.write(pdata)
+            print(f"Wrote the encrypted positions file: {len(positions)} positions.")
     sys.exit(0 if run.returncode == 0 else 1)
 
 

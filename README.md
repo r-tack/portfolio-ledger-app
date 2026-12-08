@@ -80,6 +80,15 @@ This copy contains nobody's data. Your copy starts empty.
    The token can only run, view or cancel this repository's Actions; it can't read or change
    your code or secrets. It is kept in the app's storage on the device.
 
+## Optional: a positions file for a news check
+
+If the secret `LEDGER_NEWS_PASSPHRASE` is set, the daily job also publishes
+`positions.json.enc` next to the app: the instruments you still hold (symbol, name, ISIN, Yahoo
+symbol; no amounts), encrypted the same way as the prices file but with this separate
+passphrase. Something that runs elsewhere, such as a daily news check, can then read your
+positions without ever getting the prices passphrase. Which instruments are held comes from the
+refresh list, so copy it to GitHub again after you buy or sell.
+
 ## Your first import
 
 1. Open the app. It says **No transactions yet**.
@@ -110,7 +119,7 @@ Good to know:
 ## Day to day
 
 - **New export:** import it on each device, or import on one and move a backup to the other.
-- **You bought something new, or changed a benchmark:** the Refresh list shows *changed since
+- **You bought or sold something, or changed a benchmark:** the Refresh list shows *changed since
   you last copied it*. Copy it into the `LEDGER_REFRESH_LIST` secret again. The new instrument
   gets its price at the next 6:53 run, or right away if you run the workflow by hand.
 - **Backups:** your data exists only on your devices. Download a backup now and then, and keep

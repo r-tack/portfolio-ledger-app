@@ -4,6 +4,7 @@
 # Needs, in the repository settings:
 #   Pages > Source: GitHub Actions
 #   Secrets and variables > Actions > secrets LEDGER_PASSPHRASE and LEDGER_REFRESH_LIST
+#   (optional: LEDGER_NEWS_PASSPHRASE, to publish positions.json.enc for a daily news check)
 # Without the two secrets the app is still published, without prices.
 name: Daily price refresh
 
@@ -46,24 +47,30 @@ jobs:
       - name: Fetch the previous prices file
         env:
           BASE: ${{ steps.pages.outputs.base_url }}
-        run: curl -fsSL --retry 2 "$BASE/prices.json.enc" -o _site/prices.json.enc || rm -f _site/prices.json.enc
+        run: |
+          curl -fsSL --retry 2 "$BASE/prices.json.enc" -o _site/prices.json.enc || rm -f _site/prices.json.enc
+          curl -fsSL --retry 2 "$BASE/positions.json.enc" -o _site/positions.json.enc || rm -f _site/positions.json.enc
       - name: Refresh prices
         id: refresh
         continue-on-error: true
         env:
           LEDGER_PASSPHRASE: ${{ secrets.LEDGER_PASSPHRASE }}
           LEDGER_REFRESH_LIST: ${{ secrets.LEDGER_REFRESH_LIST }}
+          LEDGER_NEWS_PASSPHRASE: ${{ secrets.LEDGER_NEWS_PASSPHRASE }}
         run: |
           if [ -z "$LEDGER_PASSPHRASE" ] || [ -z "$LEDGER_REFRESH_LIST" ]; then
             echo "The secrets LEDGER_PASSPHRASE and LEDGER_REFRESH_LIST are not both set: publishing the app without new prices."
             exit 0
           fi
           pip install --quiet cryptography pillow
-          python3 refresh/standalone.py _site/prices.json.enc prices.new
+          python3 refresh/standalone.py _site/prices.json.enc prices.new positions.new
           mv prices.new _site/prices.json.enc
+          if [ -s positions.new ]; then mv positions.new _site/positions.json.enc; fi
       - name: Keep a failed run's file (previous prices plus the error)
         if: steps.refresh.outcome == 'failure'
-        run: if [ -s prices.new ]; then mv prices.new _site/prices.json.enc; fi
+        run: |
+          if [ -s prices.new ]; then mv prices.new _site/prices.json.enc; fi
+          if [ -s positions.new ]; then mv positions.new _site/positions.json.enc; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

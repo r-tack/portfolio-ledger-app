@@ -93,6 +93,7 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok }); console.
   check('Copied list: the two made-up instruments, each with one trade date and price',
     rows.length === 2 && rows[0][0] === 'EXRB:xnas' && rows[0][6] === '2026-01-12' && rows[0][7] === 100 && rows[1][0] === 'SMPF:xams' && rows[1][7] === 40 && list.imports.list.period.from === '2026-01-05', rows);
   const flat = JSON.stringify(list);
+  check('Copied list marks which instruments are still held (both made-up positions are open)', rows.every(r => r[8] === true) && list.imports.list.sheets.Instruments.columns[8] === 'Held', rows.map(r => r[8]));
   check('Copied list holds no amounts, quantities, cash or account', !/1844|2003|10000|6764|1100\.9|DEMO-0001|Storting|Koop|"qty"/.test(flat), `${flat.length} characters`);
   check('After copying, the "changed" mark is gone', !(await page.$eval('#sa-panel', e => e.innerText)).includes('changed since you last copied it'));
 

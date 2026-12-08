@@ -173,8 +173,9 @@
   }
 
   /* ---------- the refresh list: what the daily job needs to know, and nothing more ----------
-     One line per instrument (symbol, name, ISIN, currency, type, exchange, and the date and price
-     of one trade, used to check that the right Yahoo Finance symbol was found), the benchmarks,
+     One line per instrument (symbol, name, ISIN, currency, type, exchange, the date and price of
+     one trade, used to check that the right Yahoo Finance symbol was found, and whether you still
+     hold it, for the news check), the benchmarks,
      and open benchmark requests. No quantities, amounts or cash. It goes into a GitHub secret. */
   function refreshList() {
     const S = ctx.S, m = ctx.getModel(), by = new Map(); let from = null;
@@ -185,7 +186,8 @@
       for (const [k, v] of [['name', e.instrument], ['isin', e.isin], ['ccy', e.iccy], ['type', e.type], ['exch', e.exchange]]) if (v && !r[k]) r[k] = v;
       if (r.price == null && e.price != null && e.date && (e.kind === 'buy' || e.kind === 'sell')) { r.price = e.price; r.date = e.date; }
     }
-    const rows = [...by.values()].sort((a, b) => a.s.localeCompare(b.s)).map(r => [r.s, r.name || null, r.isin || null, r.ccy || null, r.type || null, r.exch || null, r.date || null, r.price == null ? null : r.price]);
+    const held = new Set(m.open.map(p => p.symbol).filter(Boolean));  // still in the portfolio (for the news check)
+    const rows = [...by.values()].sort((a, b) => a.s.localeCompare(b.s)).map(r => [r.s, r.name || null, r.isin || null, r.ccy || null, r.type || null, r.exch || null, r.date || null, r.price == null ? null : r.price, held.has(r.s)]);
     const hints = {}; for (const r of by.values()) { const i = S.instruments[r.s]; if (i && i.yahoo) hints[r.s] = i.yahoo; }
     const requests = {}; for (const q of S.requests) if (!q.status || q.status === 'pending') requests[q.__id] = { kind: q.kind, query: q.query, at: q.at, status: 'pending' };
     const settings = { hints: { yahoo: hints } };
@@ -193,13 +195,13 @@
     if (S.catalog && S.catalog.length) settings.catalog = { items: S.catalog };
     return {
       v: 1,
-      imports: { list: { period: from ? { from } : null, sheets: { Instruments: { columns: ['Instrumentsymbool', 'Instrument', 'Instrument ISIN', 'Instrumentvaluta', 'Type', 'Uitwisselingsbeschrijving', 'Trade date', 'Prijs'], rows } } } },
+      imports: { list: { period: from ? { from } : null, sheets: { Instruments: { columns: ['Instrumentsymbool', 'Instrument', 'Instrument ISIN', 'Instrumentvaluta', 'Type', 'Uitwisselingsbeschrijving', 'Trade date', 'Prijs', 'Held'], rows } } } },
       settings, requests,
     };
   }
   /* What the job would fetch: instruments, benchmarks and open requests. A changed Yahoo symbol
      found by the job itself doesn't count as a change. */
-  const listKey = l => JSON.stringify([l.imports.list.sheets.Instruments.rows.map(r => r[0]), (l.settings.benchmarks && l.settings.benchmarks.list || []).map(b => b.symbol), Object.keys(l.requests)]);
+  const listKey = l => JSON.stringify([l.imports.list.sheets.Instruments.rows.map(r => r[0] + (r[8] ? '+' : '')), (l.settings.benchmarks && l.settings.benchmarks.list || []).map(b => b.symbol), Object.keys(l.requests)]);
 
   /* ---------- backup and restore ---------- */
   function backup() {
@@ -250,7 +252,7 @@
         </div>
         <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:10px">
           <div><h3 class="sub-h" style="margin:0">Refresh list ${changed ? '<span class="pill warn">changed since you last copied it</span>' : ''}</h3>
-          <p class="small muted" style="margin:2px 0 0">The daily refresh fetches prices for the instruments on this list (${count} now). It holds symbols and one trade price each, no quantities or amounts. Copy it into the GitHub secret LEDGER_REFRESH_LIST after your first import, and again when you buy something new or change a benchmark.</p></div>
+          <p class="small muted" style="margin:2px 0 0">The daily refresh fetches prices for the instruments on this list (${count} now). It holds symbols, one trade price each and which ones you still hold, no quantities or amounts. Copy it into the GitHub secret LEDGER_REFRESH_LIST after your first import, and again when you buy or sell something or change a benchmark.</p></div>
           <div class="manage-add"><button class="btn" id="sa-copy" ${count ? '' : 'disabled'}>Copy refresh list</button></div>
         </div>
         <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:10px">
