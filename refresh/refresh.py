@@ -202,7 +202,9 @@ def pick(s):
         first = first or c
         if s.get("tradePrice") and s.get("tradeDate"):
             prior = [v for d, v in closes if d <= s["tradeDate"]] or [closes[0][1]]
-            if abs(prior[-1] / s["tradePrice"] - 1) <= (0.25 if extra else 0.04):
+            # London prices can be in pence on one side and pounds on the other (GBp/GBX vs GBP).
+            scales = (1, 0.01, 100) if (_charts[c][0].get("currency") in ("GBp", "GBX") or s.get("currency") in ("GBp", "GBX", "GBP")) else (1,)
+            if any(abs(prior[-1] * k / s["tradePrice"] - 1) <= (0.25 if extra else 0.04) for k in scales):
                 return c, extra, True
     return first, extra, False
 

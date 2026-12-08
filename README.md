@@ -338,6 +338,9 @@ opening the app offline.
 never-import list, transactions, dividends and their tax lines, positions, cash, the
 Performance and Dividends pages, re-importing without duplicates, and the phone layout.
 
+`npm run test:pence` checks that London shares, quoted in pence, are valued in pounds, whether
+the broker writes their prices in pence (GBX) or in pounds (GBP).
+
 Screenshots go to `tests/out/`. To test your own broker's layout, add made-up rows in that
 layout to `make-fake-export.js`. **Never commit your real export.**
 

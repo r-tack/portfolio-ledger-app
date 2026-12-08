@@ -597,11 +597,22 @@ window.Core = (() => {
     const merged = mergeImports(importDocs || []);
     const allEvents = applyEdits(buildEvents(merged.sheets).filter(e => e.date), edits)
       .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq);
+    /* London prices often come in pence (Yahoo "GBp", brokers "GBX"). Everything below works in
+       pounds: price series, dividends, trade prices and instrument currencies are converted here. */
+    const penny = c => c === 'GBp' || c === 'GBX' || c === 'GBx';
+    for (const e of allEvents) if (penny(e.iccy)) { if (e.price != null) e.price /= 100; e.iccy = 'GBP'; }
     const events = allEvents.filter(e => !e.hidden);
     const M = {};
-    for (const d of Object.values(market || {})) if (d && d.symbol && Array.isArray(d.closes) && d.closes.length)
-      M[d.symbol] = { dates: d.closes.map(x => x[0]), vals: d.closes.map(x => x[1]), doc: d };
-    const I = instruments || {};
+    for (let d of Object.values(market || {})) if (d && d.symbol && Array.isArray(d.closes) && d.closes.length) {
+      let k = 1;
+      if (penny(d.currency)) {
+        k = 0.01; const h = v => v == null ? v : v * k;
+        d = Object.assign({}, d, { currency: 'GBP', price: h(d.price), high52: h(d.high52), low52: h(d.low52), divs: (d.divs || []).map(([t, a]) => [t, a * k]) });
+      }
+      M[d.symbol] = { dates: d.closes.map(x => x[0]), vals: d.closes.map(x => x[1] * k), doc: d };
+    }
+    const I = {};
+    for (const [key, m] of Object.entries(instruments || {})) I[key] = m && penny(m.currency) ? Object.assign({}, m, { currency: 'GBP' }) : m;
     const lastOf = s => s.vals[s.vals.length - 1], lastDate = s => s.dates[s.dates.length - 1];
     const at = (s, d) => {
       if (!s) return null; let lo = 0, hi = s.dates.length - 1, ans = -1;
@@ -644,7 +655,7 @@ window.Core = (() => {
     }
     const enrich = p => {
       const m = meta(p.symbol) || {}, s = m.yahoo ? M[m.yahoo] || null : null, ccy = m.currency || p.iccy || 'EUR';
-      const mult = m.multiplier || p.mult || 1, last = s ? lastOf(s) : null, fx = fxEUR(ccy, asOf);
+      const mult = m.multiplier || p.mult || 1, last = s ? lastOf(s) : null, fx = fxEUR((s && s.doc.currency) || ccy, asOf);
       return Object.assign(p, {
         meta: m, series: s, ccy, mult, last, lastDate: s ? lastDate(s) : null, fxNow: fx,
         name: m.name || p.name || p.symbol, ticker: m.ticker || String(p.symbol).split(/[:/]/)[0], exchange: m.exchange || p.exchange,
