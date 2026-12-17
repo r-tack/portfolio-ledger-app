@@ -225,7 +225,32 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
     await ctx.close();
   }
 
-  // 7. Phone width: empty state and import screen fit without sideways scrolling.
+  // 6b. A benchmark request found by the price refresh joins the benchmark list by itself (once);
+  //     one resolved long ago does not.
+  {
+    const now = new Date().toISOString(), old = new Date(Date.now() - 30 * 864e5).toISOString();
+    const seed = Object.assign({}, saved, {
+      'settings/benchmarks': { list: [{ symbol: '^GSPC', slot: 2 }], favourites: ['^GSPC'] },
+      'settings/catalog': { items: [{ symbol: '^TESTX', label: 'Made-up Test Index', group: 'Added' }, { symbol: '^OLDX', label: 'Old Index', group: 'Added' }] },
+      'requests/r-new': { kind: 'benchmark', query: 'test index', status: 'done', symbol: '^TESTX', resolvedAt: now },
+      'requests/r-old': { kind: 'benchmark', query: 'old index', status: 'done', symbol: '^OLDX', resolvedAt: old },
+      'requests/r-miss': { kind: 'benchmark', query: 'no such index', status: 'not_found', resolvedAt: now },
+    });
+    const { ctx, page, errors } = await open({ seed, hash: '#performance' });
+    await page.waitForFunction(() => (window.__mock.DOCS['settings/benchmarks'].list || []).length > 1, null, { timeout: 5000 }).catch(() => {}); await settle(page);
+    const d = await docs(page), list = d['settings/benchmarks'].list.map(b => b.symbol);
+    check('Found benchmark request: added to the benchmark list and marked "added"', list.includes('^TESTX') && d['requests/r-new'].added === true, list);
+    check('A request resolved a month ago is not added', !list.includes('^OLDX'));
+    await page.reload(); await page.waitForTimeout(800);
+    check('Reloading does not add it twice', (await docs(page))['settings/benchmarks'].list.filter(b => b.symbol === '^TESTX').length === 1);
+    const manage = await page.$('[aria-controls="manage"], #manage-btn, button:has-text("Manage")'); if (manage) { await manage.click(); await settle(page); }
+    const t = await text(page);
+    check('Manage benchmarks: the new index is listed, the failed request says "Not found"', t.includes('Made-up Test Index') && (!manage || t.includes('Not found on Yahoo Finance')), manage ? 'manage opened' : 'manage button not found');
+    check('Benchmark requests: no errors', !errors.length, errors.length ? errors : 'none');
+    await ctx.close();
+  }
+
+    // 7. Phone width: empty state and import screen fit without sideways scrolling.
   {
     const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 }, mobile: true });
     await page.waitForSelector('text=No transactions yet', { timeout: 5000 }).catch(() => {}); await settle(page);
